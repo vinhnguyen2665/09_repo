@@ -154,3 +154,128 @@ def suggested_codenames(data: Dict[str, List[dict]], include_eol: bool = False) 
         entries.sort(key=lambda e: (e["release"] or "9999"), reverse=True)
         out.extend(entries)
     return out
+
+
+# ------------------------------------------------------- EL (RHEL family) ----
+#
+# YUM/DNF repositories are keyed by the Enterprise Linux major version. There
+# is no distro-info equivalent, so the list comes from endoflife.date (public
+# JSON API, refreshed every DISTRO_INFO_REFRESH_HOURS), cached on disk, with a
+# built-in fallback. A major version is EOL when every product says so.
+
+EL_PRODUCTS = {
+    "rhel": "RHEL",
+    "rocky-linux": "Rocky",
+    "almalinux": "Alma",
+    "oracle-linux": "Oracle",
+    "centos-stream": "CentOS Stream",
+}
+
+# major: (release date, eol date, products)
+EL_BUILTIN = {
+    "7": ("2014-06-10", "2024-06-30", ["RHEL", "Oracle"]),
+    "8": ("2019-05-07", "2029-05-31", ["RHEL", "Rocky", "Alma", "Oracle"]),
+    "9": ("2022-05-17", "2032-05-31", ["RHEL", "Rocky", "Alma", "Oracle", "CentOS Stream"]),
+    "10": ("2025-05-20", "2035-05-31", ["RHEL", "Rocky", "Alma", "Oracle", "CentOS Stream"]),
+}
+
+_el_cache: Dict[str, object] = {"at": 0.0, "data": None}
+
+
+def parse_eol_json(product: str, payload) -> List[dict]:
+    out = []
+    for row in payload if isinstance(payload, list) else []:
+        cycle = str(row.get("cycle", "")).strip()
+        major = cycle.split(".")[0]
+        if not major.isdigit():
+            continue
+        eol = row.get("eol")
+        out.append({
+            "product": EL_PRODUCTS.get(product, product),
+            "major": major,
+            "release": row.get("releaseDate") if isinstance(row.get("releaseDate"), str) else None,
+            "eol": eol if isinstance(eol, str) else None,
+            "eol_flag": eol if isinstance(eol, bool) else None,
+        })
+    return out
+
+
+async def _refresh_el_remote() -> None:
+    base = (settings.EL_INFO_REMOTE_URL or "").rstrip("/")
+    if not base:
+        return
+    import json
+
+    async with httpx.AsyncClient(timeout=5, follow_redirects=True) as client:
+        for product in EL_PRODUCTS:
+            try:
+                resp = await client.get(f"{base}/{product}.json")
+                if resp.status_code == 200 and parse_eol_json(product, resp.json()):
+                    (_cache_dir() / f"el-{product}.json").write_text(json.dumps(resp.json()), encoding="utf-8")
+            except (httpx.HTTPError, ValueError) as exc:
+                logger.info("EL lifecycle refresh for %s failed: %s", product, exc)
+
+
+async def list_el_versions(force_refresh: bool = False) -> List[dict]:
+    import json
+
+    global _lock
+    if _lock is None:
+        _lock = asyncio.Lock()
+    ttl = max(1, settings.DISTRO_INFO_REFRESH_HOURS) * 3600
+    async with _lock:
+        if not force_refresh and _el_cache["data"] and time.time() - float(_el_cache["at"]) < ttl:
+            return _el_cache["data"]  # type: ignore[return-value]
+        marker = _cache_dir() / "el-rhel.json"
+        if force_refresh or not marker.exists() or time.time() - marker.stat().st_mtime > ttl:
+            await _refresh_el_remote()
+
+        rows: List[dict] = []
+        for product in EL_PRODUCTS:
+            f = _cache_dir() / f"el-{product}.json"
+            if f.exists():
+                try:
+                    rows += parse_eol_json(product, json.loads(f.read_text(encoding="utf-8")))
+                except ValueError:
+                    pass
+
+        today = datetime.date.today().isoformat()
+        majors: Dict[str, dict] = {}
+        for major, (rel, eol, products) in EL_BUILTIN.items():
+            majors[major] = {"major": major, "release": rel, "eol": eol, "products": list(products), "_eols": []}
+        seen_remote = set()
+        for r in rows:
+            m = majors.setdefault(r["major"], {"major": r["major"], "release": r["release"], "eol": None, "products": [], "_eols": []})
+            if r["major"] not in seen_remote:
+                # remote data replaces the built-in product list for this major
+                seen_remote.add(r["major"])
+                m["products"] = []
+            if r["product"] not in m["products"]:
+                m["products"].append(r["product"])
+            if r["release"] and (not m["release"] or r["release"] < m["release"]):
+                m["release"] = r["release"]
+            if r["eol_flag"] is False:
+                m["_eols"].append("9999-12-31")
+            elif r["eol"]:
+                m["_eols"].append(r["eol"])
+            elif r["eol_flag"] is True:
+                m["_eols"].append("0000-01-01")
+
+        result = []
+        for m in majors.values():
+            if m["_eols"]:
+                m["eol"] = max(m.pop("_eols"))
+            else:
+                m.pop("_eols")
+            if m["eol"] == "9999-12-31":
+                m["eol"] = None
+            if m["eol"] == "0000-01-01":
+                m["eol"] = "past"
+            released = m["release"] and m["release"] <= today
+            is_eol = bool(m["eol"]) and (m["eol"] == "past" or m["eol"] < today)
+            m["status"] = "eol" if is_eol else ("supported" if released else "upcoming")
+            m["label"] = f"EL {m['major']} ({', '.join(m['products'])})"
+            result.append(m)
+        result.sort(key=lambda m: int(m["major"]), reverse=True)
+        _el_cache.update(at=time.time(), data=result)
+        return result

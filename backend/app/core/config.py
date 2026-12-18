@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     # upstream distro-info-data. Set to "" to disable (offline installs).
     DISTRO_INFO_REMOTE_URL: str = "https://salsa.debian.org/debian/distro-info-data/-/raw/main"
     DISTRO_INFO_REFRESH_HOURS: int = 24
+    # EL (RHEL / Rocky / Alma / Oracle / CentOS Stream) lifecycle data for YUM repos ("" = offline)
+    EL_INFO_REMOTE_URL: str = "https://endoflife.date/api"
 
     # Default Admin
     ADMIN_USERNAME: str = "admin"

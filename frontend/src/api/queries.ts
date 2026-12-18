@@ -14,6 +14,7 @@ import {
   GpgKey,
   ClientSnippet,
   DistroRelease,
+  ElVersion,
 } from '../types';
 
 // ================= AUTH & USER =================
@@ -409,8 +410,8 @@ export const useDistributions = () => {
   return useQuery({
     queryKey: ['linux', 'distributions'],
     queryFn: async () => {
-      const { data } = await apiClient.get<{ codenames: DistroRelease[] }>('/linux/distributions');
-      return data.codenames;
+      const { data } = await apiClient.get<{ codenames: DistroRelease[]; el_versions: ElVersion[] }>('/linux/distributions');
+      return data;
     },
     staleTime: 60 * 60 * 1000,
   });

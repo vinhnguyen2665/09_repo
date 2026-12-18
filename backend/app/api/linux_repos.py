@@ -37,7 +37,7 @@ from app.schemas.linux_repo import (
 )
 from app.services.linux import gpg as gpg_service
 from app.services.linux import validators as v
-from app.services.linux.distros import list_distributions, suggested_codenames
+from app.services.linux.distros import list_distributions, list_el_versions, suggested_codenames
 from app.services.linux.manager import PACKAGE_EXT, linux_repo_service
 from app.services.linux.snippets import build_snippets, repo_url
 
@@ -92,12 +92,19 @@ def _bad(exc: Exception) -> HTTPException:
 @router.get("/distributions")
 async def get_distributions(
     refresh: bool = Query(False, description="Force a refresh from upstream distro-info-data"),
-    include_eol: bool = Query(False),
+    include_eol: bool = Query(True, description="Include end-of-life releases (flagged status=eol)"),
     _: User = Depends(require_reader),
 ):
     """Known Debian / Ubuntu codenames (auto-updated from distro-info-data)."""
     data = await list_distributions(force_refresh=refresh)
-    return {"codenames": suggested_codenames(data, include_eol=include_eol), "all": data}
+    el_versions = await list_el_versions(force_refresh=refresh)
+    if not include_eol:
+        el_versions = [e for e in el_versions if e["status"] != "eol"]
+    return {
+        "codenames": suggested_codenames(data, include_eol=include_eol),
+        "el_versions": el_versions,
+        "all": data,
+    }
 
 
 # ----------------------------------------------------------------- GPG keys --

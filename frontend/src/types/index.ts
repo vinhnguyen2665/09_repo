@@ -210,3 +210,12 @@ export interface DistroRelease {
   lts: boolean;
   label: string;
 }
+
+export interface ElVersion {
+  major: string;
+  release?: string | null;
+  eol?: string | null;
+  products: string[];
+  status: 'supported' | 'upcoming' | 'eol';
+  label: string;
+}

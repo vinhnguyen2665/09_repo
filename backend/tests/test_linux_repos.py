@@ -429,6 +429,7 @@ async def test_distribution_list_includes_latest_ubuntu(monkeypatch):
     from app.services.linux import distros
 
     monkeypatch.setattr(settings, "DISTRO_INFO_REMOTE_URL", "")
+    monkeypatch.setattr(settings, "EL_INFO_REMOTE_URL", "")
     data = await distros.list_distributions(force_refresh=True)
     ubuntu = {e["codename"]: e for e in data["ubuntu"]}
     assert ubuntu["resolute"]["version"].startswith("26.04") and ubuntu["resolute"]["lts"]
@@ -441,4 +442,16 @@ async def test_distribution_list_includes_latest_ubuntu(monkeypatch):
         headers = await _admin_headers(client)
         resp = await client.get("/api/linux/distributions", headers=headers)
         assert resp.status_code == 200
-        assert "resolute" in [c["codename"] for c in resp.json()["codenames"]]
+        body = resp.json()
+        assert "resolute" in [c["codename"] for c in body["codenames"]]
+        # EOL releases are listed (flagged) by default
+        assert any(c["codename"] == "focal" and c["status"] == "eol" for c in body["codenames"])
+        el = {e["major"]: e for e in body["el_versions"]}
+        assert el["10"]["status"] == "supported" and el["7"]["status"] == "eol" and "Rocky" in el["9"]["products"]
+
+    rows = distros.parse_eol_json("rocky-linux", [
+        {"cycle": "11", "releaseDate": "2030-06-01", "eol": "2040-05-31"},
+        {"cycle": "8", "releaseDate": "2021-06-21", "eol": "2029-05-31"},
+        {"cycle": "weird", "eol": True},
+    ])
+    assert [(r["product"], r["major"]) for r in rows] == [("Rocky", "11"), ("Rocky", "8")]

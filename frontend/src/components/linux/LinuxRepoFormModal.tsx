@@ -29,7 +29,9 @@ export const LinuxRepoFormModal: React.FC<LinuxRepoFormModalProps> = ({ isOpen, 
   const createMutation = useCreateLinuxRepo();
   const updateMutation = useUpdateLinuxRepo();
   const { data: keys } = useGpgKeys();
-  const { data: distros } = useDistributions();
+  const { data: distroData } = useDistributions();
+  const distros = distroData?.codenames;
+  const elVersions = distroData?.el_versions;
   const [repoType, setRepoType] = useState<LinuxRepoType>(repo?.repo_type || 'apt');
   const [slugTouched, setSlugTouched] = useState(false);
   const slugValue = Form.useWatch('slug', form);
@@ -179,9 +181,10 @@ export const LinuxRepoFormModal: React.FC<LinuxRepoFormModalProps> = ({ isOpen, 
                             label: (
                               <span className="flex justify-between gap-2">
                                 <span className="font-mono">{r.codename}</span>
-                                <span className="text-[11px] text-slate-400">
+                                <span className={`text-[11px] ${r.status === 'eol' ? 'text-slate-500' : 'text-slate-400'}`}>
                                   {r.version}
-                                  {r.status === 'upcoming' ? ' · upcoming' : ''}
+                                  {r.status === 'upcoming' && <span className="ml-1 text-sky-400">· upcoming</span>}
+                                  {r.status === 'eol' && <span className="ml-1 px-1 rounded bg-rose-500/20 text-rose-300 font-semibold">EOL</span>}
                                 </span>
                               </span>
                             ),
@@ -197,7 +200,29 @@ export const LinuxRepoFormModal: React.FC<LinuxRepoFormModalProps> = ({ isOpen, 
           </div>
         ) : (
           <Form.Item label={<span className="text-slate-300">EL Version</span>} name="el_version" rules={[{ required: true }]}>
-            <Select options={['8', '9', '10'].map((v) => ({ label: `EL ${v}`, value: v }))} />
+            <Select
+              showSearch
+              optionFilterProp="value"
+              options={(elVersions && elVersions.length
+                ? elVersions
+                : [{ major: '10', products: [], status: 'supported' }, { major: '9', products: [], status: 'supported' }, { major: '8', products: [], status: 'supported' }]
+              ).map((e: any) => ({
+                value: e.major,
+                label: (
+                  <span className="flex justify-between gap-2">
+                    <span>
+                      EL {e.major}
+                      {e.products?.length ? <span className="text-[11px] text-slate-400"> · {e.products.join(', ')}</span> : null}
+                    </span>
+                    <span className="text-[11px]">
+                      {e.status === 'upcoming' && <span className="text-sky-400">upcoming</span>}
+                      {e.status === 'eol' && <span className="px-1 rounded bg-rose-500/20 text-rose-300 font-semibold">EOL</span>}
+                      {e.status === 'supported' && e.eol && <span className="text-slate-500">until {e.eol}</span>}
+                    </span>
+                  </span>
+                ),
+              }))}
+            />
           </Form.Item>
         )}
 
