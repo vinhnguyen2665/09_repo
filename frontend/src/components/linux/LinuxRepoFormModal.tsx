@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Form, Input, Radio, Select, InputNumber, Button, Switch, AutoComplete, message } from 'antd';
 import { Package } from 'lucide-react';
-import { useCreateLinuxRepo, useUpdateLinuxRepo, useGpgKeys } from '../../api/queries';
+import { useCreateLinuxRepo, useUpdateLinuxRepo, useGpgKeys, useDistributions } from '../../api/queries';
 import { LinuxRepo, LinuxRepoType } from '../../types';
 
 interface LinuxRepoFormModalProps {
@@ -12,7 +12,8 @@ interface LinuxRepoFormModalProps {
 
 const APT_ARCHES = ['amd64', 'arm64', 'armhf', 'i386', 'ppc64el', 's390x', 'riscv64', 'all'];
 const RPM_ARCHES = ['x86_64', 'aarch64', 'noarch', 'ppc64le', 's390x', 'i686', 'src'];
-const CODENAMES = ['noble', 'jammy', 'focal', 'trixie', 'bookworm', 'bullseye', 'stable'];
+// Fallback when the server's distro list is unavailable
+const CODENAMES = ['resolute', 'noble', 'jammy', 'trixie', 'bookworm', 'stable'];
 const COMPONENTS = ['main', 'contrib', 'non-free', 'universe', 'restricted', 'testing'];
 
 const slugify = (s: string) =>
@@ -28,6 +29,7 @@ export const LinuxRepoFormModal: React.FC<LinuxRepoFormModalProps> = ({ isOpen, 
   const createMutation = useCreateLinuxRepo();
   const updateMutation = useUpdateLinuxRepo();
   const { data: keys } = useGpgKeys();
+  const { data: distros } = useDistributions();
   const [repoType, setRepoType] = useState<LinuxRepoType>(repo?.repo_type || 'apt');
   const [slugTouched, setSlugTouched] = useState(false);
   const slugValue = Form.useWatch('slug', form);
@@ -163,7 +165,31 @@ export const LinuxRepoFormModal: React.FC<LinuxRepoFormModalProps> = ({ isOpen, 
               name="distribution"
               rules={[{ required: true }]}
             >
-              <AutoComplete options={CODENAMES.map((c) => ({ label: c, value: c }))} placeholder="noble" />
+              <AutoComplete
+                placeholder="noble"
+                filterOption={(input, option: any) => String(option?.value ?? '').includes(input.toLowerCase())}
+                options={
+                  (distros && distros.length
+                    ? (['ubuntu', 'debian'] as const).map((d) => ({
+                        label: d === 'ubuntu' ? 'Ubuntu' : 'Debian',
+                        options: distros
+                          .filter((r) => r.distro === d)
+                          .map((r) => ({
+                            value: r.codename,
+                            label: (
+                              <span className="flex justify-between gap-2">
+                                <span className="font-mono">{r.codename}</span>
+                                <span className="text-[11px] text-slate-400">
+                                  {r.version}
+                                  {r.status === 'upcoming' ? ' · upcoming' : ''}
+                                </span>
+                              </span>
+                            ),
+                          })),
+                      }))
+                    : CODENAMES.map((c) => ({ label: c, value: c }))) as any
+                }
+              />
             </Form.Item>
             <Form.Item label={<span className="text-slate-300">Components</span>} name="components" rules={[{ required: true }]}>
               <Select mode="tags" options={COMPONENTS.map((c) => ({ label: c, value: c }))} />

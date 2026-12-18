@@ -91,6 +91,10 @@ class Settings(BaseSettings):
     # When serving behind Nginx, set e.g. "/_linux_repo_internal" to hand file
     # delivery to Nginx with X-Accel-Redirect (see README).
     LINUX_REPO_ACCEL_REDIRECT_PREFIX: Optional[str] = None
+    # Debian/Ubuntu release list (codenames) for the APT form, refreshed from
+    # upstream distro-info-data. Set to "" to disable (offline installs).
+    DISTRO_INFO_REMOTE_URL: str = "https://salsa.debian.org/debian/distro-info-data/-/raw/main"
+    DISTRO_INFO_REFRESH_HOURS: int = 24
 
     # Default Admin
     ADMIN_USERNAME: str = "admin"

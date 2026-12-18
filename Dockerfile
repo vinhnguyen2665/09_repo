@@ -16,6 +16,7 @@ WORKDIR /app
 #  - gnupg (gpg, gpg-agent, gpgconf): key generation & metadata signing
 #  - createrepo-c: YUM/DNF repodata generation
 #  - rpm: optional RPM inspection tooling
+#  - distro-info-data: Debian/Ubuntu codename list (also refreshed online)
 #  - dpkg (dpkg-deb, preinstalled) + xz-utils/zstd: .deb control extraction fallback
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
@@ -25,6 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rpm \
     xz-utils \
     zstd \
+    distro-info-data \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy backend requirements & install

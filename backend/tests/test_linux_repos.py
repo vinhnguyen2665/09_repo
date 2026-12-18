@@ -422,3 +422,23 @@ async def test_yum_repository_end_to_end(tmp_path):
 
         assert (await client.delete(f"/api/linux/repos/{slug}", headers=headers)).status_code == 200
         assert (await client.delete(f"/api/linux/gpg-keys/{key['id']}", headers=headers)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_distribution_list_includes_latest_ubuntu(monkeypatch):
+    from app.services.linux import distros
+
+    monkeypatch.setattr(settings, "DISTRO_INFO_REMOTE_URL", "")
+    data = await distros.list_distributions(force_refresh=True)
+    ubuntu = {e["codename"]: e for e in data["ubuntu"]}
+    assert ubuntu["resolute"]["version"].startswith("26.04") and ubuntu["resolute"]["lts"]
+    assert "noble" in ubuntu and "trixie" in {e["codename"] for e in data["debian"]}
+
+    parsed = distros.parse_csv("ubuntu", "version,codename,series,created,release,eol\n27.04,Tenacious T-Rex,tenacious,2026-10-16,2027-04-22,2028-01-20\n")
+    assert parsed[0]["codename"] == "tenacious" and parsed[0]["name"] == "Tenacious T-Rex"
+
+    async with _client() as client:
+        headers = await _admin_headers(client)
+        resp = await client.get("/api/linux/distributions", headers=headers)
+        assert resp.status_code == 200
+        assert "resolute" in [c["codename"] for c in resp.json()["codenames"]]

@@ -37,6 +37,7 @@ from app.schemas.linux_repo import (
 )
 from app.services.linux import gpg as gpg_service
 from app.services.linux import validators as v
+from app.services.linux.distros import list_distributions, suggested_codenames
 from app.services.linux.manager import PACKAGE_EXT, linux_repo_service
 from app.services.linux.snippets import build_snippets, repo_url
 
@@ -84,6 +85,19 @@ def _pkg_out(pkg: LinuxPackage, repo: LinuxRepository, request: Request) -> Linu
 
 def _bad(exc: Exception) -> HTTPException:
     return HTTPException(status_code=400, detail=str(exc))
+
+
+# ------------------------------------------------------------ distributions --
+
+@router.get("/distributions")
+async def get_distributions(
+    refresh: bool = Query(False, description="Force a refresh from upstream distro-info-data"),
+    include_eol: bool = Query(False),
+    _: User = Depends(require_reader),
+):
+    """Known Debian / Ubuntu codenames (auto-updated from distro-info-data)."""
+    data = await list_distributions(force_refresh=refresh)
+    return {"codenames": suggested_codenames(data, include_eol=include_eol), "all": data}
 
 
 # ----------------------------------------------------------------- GPG keys --

@@ -13,6 +13,7 @@ import {
   PackageUploadResult,
   GpgKey,
   ClientSnippet,
+  DistroRelease,
 } from '../types';
 
 // ================= AUTH & USER =================
@@ -401,5 +402,16 @@ export const useDeleteGpgKey = () => {
       return data;
     },
     onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useDistributions = () => {
+  return useQuery({
+    queryKey: ['linux', 'distributions'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<{ codenames: DistroRelease[] }>('/linux/distributions');
+      return data.codenames;
+    },
+    staleTime: 60 * 60 * 1000,
   });
 };

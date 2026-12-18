@@ -198,3 +198,15 @@ export interface ClientSnippet {
   content: string;
   description?: string;
 }
+
+export interface DistroRelease {
+  distro: 'ubuntu' | 'debian';
+  version: string;
+  codename: string;
+  name: string;
+  release?: string | null;
+  eol?: string | null;
+  status: 'supported' | 'upcoming' | 'eol';
+  lts: boolean;
+  label: string;
+}
