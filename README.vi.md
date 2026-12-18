@@ -379,6 +379,128 @@ twine upload --repository zero9repo dist/*
 
 ---
 
+## 🐧 Linux Package Repository (APT / YUM-DNF)
+
+Zero9Repo có thể host **Linux package repository có ký số GPG** để `apt` (Debian / Ubuntu) và `dnf`/`yum` (RHEL / Rocky / AlmaLinux) dùng trực tiếp. Quản lý trong Web UI ở mục **Linux Repos** hoặc qua REST API.
+
+### Cơ chế hoạt động
+
+| | APT (Debian / Ubuntu) | YUM / DNF (RHEL / Rocky / Alma) |
+|---|---|---|
+| URL cho client | `/repo/apt/<slug>` | `/repo/yum/<slug>` |
+| Upload | `.deb` | `.rpm` |
+| Cấu hình | `distribution` (codename: `noble`, `bookworm`…), `components` (`main`, `contrib`…), `architectures` (`amd64`, `arm64`, `all`…) | `el_version` (`8`, `9`, `10`), `architectures` (`x86_64`, `aarch64`, `noarch`…) |
+| Metadata | `dists/<codename>/<component>/binary-<arch>/Packages{,.gz,.xz}` + `Release`, sinh trực tiếp bằng Python | `repodata/repomd.xml` + `primary` / `filelists` / `other`, sinh bằng `createrepo_c` |
+| Ký số | `Release` → `InRelease` (clearsign) + `Release.gpg` | `repodata/repomd.xml` → `repomd.xml.asc` |
+| Public key | `/repo/apt/<slug>/gpg.key` | `/repo/yum/<slug>/gpg.key` |
+
+- **GPG key**: tạo mới (Ed25519 / RSA) hoặc import private key armored có sẵn (kèm passphrase nếu có). Private key được **mã hóa** khi lưu DB (Fernet, khóa lấy từ `GPG_ENCRYPTION_KEY` hoặc `SECRET_KEY`) và không bao giờ trả ra API. Việc ký chạy trong keyring tạm, xóa ngay sau mỗi lần.
+- **Upload** được bóc tách metadata (tên, version, arch, maintainer, mô tả, sha256…) và kiểm tra: arch phải được bật cho repo; trùng version trả về HTTP 409 trừ khi gửi `overwrite=true`.
+- **Retention**: đặt `retention_max_versions` để chỉ giữ N version mới nhất của mỗi package (so sánh version theo chuẩn Debian / RPM).
+- **Index nền**: mỗi lần upload / xóa sẽ xếp hàng rebuild metadata, gộp các request dồn dập, khóa theo từng repo (asyncio + `flock`); trạng thái (`idle`, `indexing`, `ready`, `error`) và log gần nhất hiển thị trên UI. Thêm `?wait=true` khi upload để chờ metadata sẵn sàng (tiện cho CI).
+- **Repo private** yêu cầu HTTP Basic Auth bằng username + mật khẩu hoặc API token của Zero9Repo; `apt` (`/etc/apt/auth.conf.d`) và `dnf` (`username=` / `password=`) đều hỗ trợ sẵn. Endpoint `gpg.key` luôn public.
+- **Bảo mật**: slug, codename, component, arch, tên file đều được validate theo whitelist; mọi đường dẫn được resolve và chặn thoát khỏi thư mục repo; công cụ ngoài (`gpg`, `createrepo_c`, `dpkg-deb`) luôn gọi bằng argument list, không qua shell.
+
+### Bắt đầu nhanh (API)
+
+```bash
+Z=http://localhost:8000
+TOKEN=$(curl -s $Z/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"admin123"}' | jq -r .access_token)
+AUTH="Authorization: Bearer $TOKEN"
+
+# 1. Tạo khóa ký
+curl -s $Z/api/linux/gpg-keys -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"name":"release","algorithm":"ed25519","owner_name":"ACME Packages","owner_email":"packages@acme.io"}'
+
+# 2. Tạo repo APT và YUM (gpg_key_id lấy từ bước 1)
+curl -s $Z/api/linux/repos -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "name":"ACME Ubuntu","slug":"acme-ubuntu","repo_type":"apt","distribution":"noble",
+  "components":["main"],"architectures":["amd64","arm64","all"],"gpg_key_id":1,"retention_max_versions":5}'
+curl -s $Z/api/linux/repos -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "name":"ACME Rocky 9","slug":"acme-el9","repo_type":"yum","el_version":"9",
+  "architectures":["x86_64","aarch64","noarch"],"gpg_key_id":1,"visibility":"private"}'
+
+# 3. Đẩy package (có thể dùng Basic Auth với API token: -u ci-user:z9r_xxx)
+curl -s -H "$AUTH" -F file=@./acme-agent_1.4.0-1_amd64.deb -F component=main \
+  "$Z/api/linux/repos/acme-ubuntu/packages?wait=true"
+curl -s -H "$AUTH" -F file=@./acme-agent-1.4.0-1.el9.x86_64.rpm \
+  "$Z/api/linux/repos/acme-el9/packages?wait=true"
+```
+
+### Thêm repo trên Ubuntu / Debian
+
+Tab **Client setup** trong trang chi tiết repo sinh sẵn các lệnh này với URL server của bạn.
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://repo.example.com/repo/apt/acme-ubuntu/gpg.key | sudo gpg --dearmor --yes -o /etc/apt/keyrings/acme-ubuntu.gpg
+
+# Định dạng DEB822 (Ubuntu 24.04+, Debian 12+)
+sudo tee /etc/apt/sources.list.d/acme-ubuntu.sources > /dev/null <<'EOF'
+Types: deb
+URIs: https://repo.example.com/repo/apt/acme-ubuntu
+Suites: noble
+Components: main
+Architectures: amd64 arm64
+Signed-By: /etc/apt/keyrings/acme-ubuntu.gpg
+EOF
+
+# ...hoặc định dạng cũ một dòng
+# echo "deb [arch=amd64,arm64 signed-by=/etc/apt/keyrings/acme-ubuntu.gpg] https://repo.example.com/repo/apt/acme-ubuntu noble main" \
+#   | sudo tee /etc/apt/sources.list.d/acme-ubuntu.list
+
+sudo apt update && sudo apt install acme-agent
+```
+
+Với repo APT **private**, thêm thông tin đăng nhập (dùng API token làm password). Nếu server chạy HTTP thường, dòng `machine` phải bắt đầu bằng `http://`, nếu không apt sẽ không gửi mật khẩu:
+
+```bash
+sudo tee /etc/apt/auth.conf.d/acme-ubuntu.conf > /dev/null <<'EOF'
+machine repo.example.com/repo/apt/acme-ubuntu
+login ci-user
+password z9r_xxxxxxxxxxxxxxxx
+EOF
+sudo chmod 600 /etc/apt/auth.conf.d/acme-ubuntu.conf
+```
+
+### Thêm repo trên Rocky Linux / RHEL / AlmaLinux
+
+```bash
+sudo tee /etc/yum.repos.d/acme-el9.repo > /dev/null <<'EOF'
+[acme-el9]
+name=ACME Rocky 9
+baseurl=https://repo.example.com/repo/yum/acme-el9
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://repo.example.com/repo/yum/acme-el9/gpg.key
+# chỉ cần cho repo private:
+username=ci-user
+password=z9r_xxxxxxxxxxxxxxxx
+EOF
+sudo chmod 600 /etc/yum.repos.d/acme-el9.repo
+sudo dnf makecache --repo acme-el9 && sudo dnf install acme-agent
+```
+
+`repo_gpgcheck=1` kiểm tra chữ ký của `repomd.xml`. Bật thêm `gpgcheck=1` nếu các file RPM đã được ký trong pipeline build.
+
+### Lưu trữ, backup và Nginx
+
+- Cây thư mục repo nằm ở `LINUX_REPO_DIR` (`/app/data/linux` trong Docker), public key export ở `GPG_KEYS_DIR` (`/app/data/gpg_keys`), đều trong volume `/app/data`. Hãy backup volume **cùng với** `GPG_ENCRYPTION_KEY` / `SECRET_KEY`, thiếu nó thì không giải mã được private key.
+- File được FastAPI stream (hỗ trợ HTTP Range). Với mirror lớn có thể để Nginx phục vụ file: đặt `LINUX_REPO_ACCEL_REDIRECT_PREFIX=/_linux_repo_internal` (Zero9Repo vẫn kiểm tra quyền rồi trả `X-Accel-Redirect`) và thêm:
+
+```nginx
+location /_linux_repo_internal/ {
+    internal;
+    alias /var/lib/docker/volumes/zero9repo_data/_data/linux/;   # đường dẫn host của /app/data/linux
+}
+```
+
+- Chạy từ source cần `gpg`, `createrepo_c` (`apt install gnupg createrepo-c` hoặc `dnf install gnupg2 createrepo_c`) và `dpkg-deb` cho file `.deb` nén zstd. Docker image đã cài sẵn.
+
+---
+
 ## 📁 Cấu Trúc Thư Mục Dự Án
 
 ```text

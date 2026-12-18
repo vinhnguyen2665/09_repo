@@ -8,6 +8,11 @@ import {
   FileTreeNode,
   FilePreview,
   SystemOverviewStats,
+  LinuxRepo,
+  LinuxPackage,
+  PackageUploadResult,
+  GpgKey,
+  ClientSnippet,
 } from '../types';
 
 // ================= AUTH & USER =================
@@ -213,5 +218,188 @@ export const useDeleteUser = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
+  });
+};
+
+// ================= LINUX PACKAGE REPOSITORIES (APT / YUM) =================
+
+export const useLinuxRepos = () => {
+  return useQuery({
+    queryKey: ['linux', 'repos'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<LinuxRepo[]>('/linux/repos');
+      return data;
+    },
+    // keep polling while any repository is (re)building its metadata
+    refetchInterval: (query) =>
+      (query.state.data as LinuxRepo[] | undefined)?.some((r) => r.index_status === 'indexing') ? 2000 : false,
+  });
+};
+
+export const useLinuxRepo = (slug: string | null) => {
+  return useQuery({
+    queryKey: ['linux', 'repo', slug],
+    queryFn: async () => {
+      const { data } = await apiClient.get<LinuxRepo>(`/linux/repos/${slug}`);
+      return data;
+    },
+    enabled: !!slug,
+    refetchInterval: (query) => ((query.state.data as LinuxRepo | undefined)?.index_status === 'indexing' ? 2000 : false),
+  });
+};
+
+const invalidateLinux = (queryClient: ReturnType<typeof useQueryClient>) => {
+  queryClient.invalidateQueries({ queryKey: ['linux'] });
+};
+
+export const useCreateLinuxRepo = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Partial<LinuxRepo>) => {
+      const { data } = await apiClient.post<LinuxRepo>('/linux/repos', payload);
+      return data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useUpdateLinuxRepo = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ slug, data }: { slug: string; data: Partial<LinuxRepo> }) => {
+      const res = await apiClient.put<LinuxRepo>(`/linux/repos/${slug}`, data);
+      return res.data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useDeleteLinuxRepo = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (slug: string) => {
+      const { data } = await apiClient.delete(`/linux/repos/${slug}`);
+      return data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useRebuildLinuxRepo = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (slug: string) => {
+      const { data } = await apiClient.post<LinuxRepo>(`/linux/repos/${slug}/rebuild`);
+      return data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useLinuxPackages = (slug: string | null) => {
+  return useQuery({
+    queryKey: ['linux', 'packages', slug],
+    queryFn: async () => {
+      const { data } = await apiClient.get<LinuxPackage[]>(`/linux/repos/${slug}/packages`);
+      return data;
+    },
+    enabled: !!slug,
+  });
+};
+
+export const useUploadLinuxPackage = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      slug,
+      file,
+      component,
+      overwrite,
+      onProgress,
+    }: {
+      slug: string;
+      file: File;
+      component?: string;
+      overwrite?: boolean;
+      onProgress?: (percent: number) => void;
+    }) => {
+      const form = new FormData();
+      form.append('file', file);
+      if (component) form.append('component', component);
+      form.append('overwrite', overwrite ? 'true' : 'false');
+      const { data } = await apiClient.post<PackageUploadResult>(`/linux/repos/${slug}/packages`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (e) => {
+          if (onProgress && e.total) onProgress(Math.round((e.loaded * 100) / e.total));
+        },
+      });
+      return data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useDeleteLinuxPackage = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ slug, packageId }: { slug: string; packageId: number }) => {
+      const { data } = await apiClient.delete(`/linux/repos/${slug}/packages/${packageId}`);
+      return data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useLinuxSnippets = (slug: string | null, version?: string) => {
+  return useQuery({
+    queryKey: ['linux', 'snippets', slug, version],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ClientSnippet[]>(`/linux/repos/${slug}/snippets`);
+      return data;
+    },
+    enabled: !!slug,
+  });
+};
+
+export const useGpgKeys = () => {
+  return useQuery({
+    queryKey: ['linux', 'gpg-keys'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<GpgKey[]>('/linux/gpg-keys');
+      return data;
+    },
+  });
+};
+
+export const useGenerateGpgKey = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { name: string; owner_name: string; owner_email: string; algorithm: string; expire: string }) => {
+      const { data } = await apiClient.post<GpgKey>('/linux/gpg-keys', payload);
+      return data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useImportGpgKey = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { name: string; private_key: string; passphrase?: string }) => {
+      const { data } = await apiClient.post<GpgKey>('/linux/gpg-keys/import', payload);
+      return data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
+  });
+};
+
+export const useDeleteGpgKey = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (keyId: number) => {
+      const { data } = await apiClient.delete(`/linux/gpg-keys/${keyId}`);
+      return data;
+    },
+    onSuccess: () => invalidateLinux(queryClient),
   });
 };

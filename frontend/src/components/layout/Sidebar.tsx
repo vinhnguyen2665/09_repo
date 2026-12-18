@@ -6,10 +6,11 @@ import {
   Users, 
   Terminal, 
   Layers,
-  FileCode2
+  FileCode2,
+  Package
 } from 'lucide-react';
 
-export type NavTab = 'dashboard' | 'explorer' | 'repositories' | 'users' | 'snippets';
+export type NavTab = 'dashboard' | 'explorer' | 'repositories' | 'linux' | 'users' | 'snippets';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -35,6 +36,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onSelectTab }) => {
       label: 'Repositories',
       icon: Boxes,
       desc: 'Hosted, Proxy & Groups',
+    },
+    {
+      id: 'linux' as NavTab,
+      label: 'Linux Repos',
+      icon: Package,
+      desc: 'APT & YUM/DNF, GPG signed',
     },
     {
       id: 'snippets' as NavTab,
@@ -108,6 +115,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onSelectTab }) => {
           </div>
           <div className="px-2 py-1 rounded bg-slate-800/60 text-slate-300 font-mono flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> PyPI
+          </div>
+          <div className="px-2 py-1 rounded bg-slate-800/60 text-slate-300 font-mono flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> APT
+          </div>
+          <div className="px-2 py-1 rounded bg-slate-800/60 text-slate-300 font-mono flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-400" /> YUM
           </div>
         </div>
       </div>

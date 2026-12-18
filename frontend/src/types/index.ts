@@ -118,3 +118,83 @@ export interface SystemOverviewStats {
   repositories: RepoStats[];
   recent_activity: RecentActivityItem[];
 }
+
+// ================= LINUX PACKAGE REPOSITORIES =================
+
+export type LinuxRepoType = 'apt' | 'yum';
+export type RepoVisibility = 'public' | 'private';
+export type IndexStatus = 'idle' | 'indexing' | 'ready' | 'error';
+
+export interface LinuxRepo {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  repo_type: LinuxRepoType;
+  visibility: RepoVisibility;
+  enabled: boolean;
+  distribution?: string | null;
+  components: string[];
+  architectures: string[];
+  el_version?: string | null;
+  retention_max_versions?: number | null;
+  gpg_key_id?: number | null;
+  gpg_key_name?: string | null;
+  gpg_fingerprint?: string | null;
+  index_status: IndexStatus;
+  index_log?: string | null;
+  last_indexed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  repo_url?: string;
+  package_count: number;
+  total_size_bytes: number;
+}
+
+export interface LinuxPackage {
+  id: number;
+  repo_id: number;
+  name: string;
+  epoch?: string | null;
+  version: string;
+  release?: string | null;
+  full_version: string;
+  arch: string;
+  component?: string | null;
+  filename: string;
+  rel_path: string;
+  size_bytes: number;
+  sha256: string;
+  maintainer?: string | null;
+  summary?: string | null;
+  description?: string | null;
+  uploaded_by?: string | null;
+  created_at: string;
+  download_url?: string;
+}
+
+export interface PackageUploadResult {
+  package: LinuxPackage;
+  removed_by_retention: LinuxPackage[];
+  index_status: IndexStatus;
+}
+
+export interface GpgKey {
+  id: number;
+  name: string;
+  fingerprint: string;
+  uid: string;
+  algorithm: string;
+  public_key: string;
+  created_at: string;
+  expires_at?: string | null;
+  used_by: string[];
+}
+
+export interface ClientSnippet {
+  id: string;
+  title: string;
+  language: string;
+  content: string;
+  description?: string;
+}

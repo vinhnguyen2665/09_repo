@@ -78,6 +78,20 @@ class Settings(BaseSettings):
     CACHE_DIR: Path = Path("./data/cache")
     TEMP_DIR: Path = Path("./data/temp")
 
+    # Linux package repositories (APT / YUM-DNF)
+    LINUX_REPO_DIR: Path = Path("./data/linux")      # published repo trees: <type>/<slug>/...
+    GPG_KEYS_DIR: Path = Path("./data/gpg_keys")     # exported public keys (private keys live encrypted in the DB)
+    GPG_ENCRYPTION_KEY: Optional[str] = None         # secret used to encrypt GPG private keys at rest (defaults to SECRET_KEY)
+    GPG_BINARY: str = "gpg"
+    CREATEREPO_BINARY: str = "createrepo_c"
+    DPKG_DEB_BINARY: str = "dpkg-deb"
+    RPM_BINARY: str = "rpm"
+    LINUX_MAX_UPLOAD_MB: int = 2048
+    LINUX_INDEX_TIMEOUT_SECONDS: int = 900
+    # When serving behind Nginx, set e.g. "/_linux_repo_internal" to hand file
+    # delivery to Nginx with X-Accel-Redirect (see README).
+    LINUX_REPO_ACCEL_REDIRECT_PREFIX: Optional[str] = None
+
     # Default Admin
     ADMIN_USERNAME: str = "admin"
     ADMIN_PASSWORD: str = "admin123"
@@ -97,3 +111,5 @@ settings.BASE_DATA_DIR.mkdir(parents=True, exist_ok=True)
 settings.STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 settings.CACHE_DIR.mkdir(parents=True, exist_ok=True)
 settings.TEMP_DIR.mkdir(parents=True, exist_ok=True)
+settings.LINUX_REPO_DIR.mkdir(parents=True, exist_ok=True)
+settings.GPG_KEYS_DIR.mkdir(parents=True, exist_ok=True)

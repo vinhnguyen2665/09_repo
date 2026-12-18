@@ -13,9 +13,18 @@ FROM python:3.12-slim AS runner
 WORKDIR /app
 
 # Install system dependencies
+#  - gnupg (gpg, gpg-agent, gpgconf): key generation & metadata signing
+#  - createrepo-c: YUM/DNF repodata generation
+#  - rpm: optional RPM inspection tooling
+#  - dpkg (dpkg-deb, preinstalled) + xz-utils/zstd: .deb control extraction fallback
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
+    gnupg \
+    createrepo-c \
+    rpm \
+    xz-utils \
+    zstd \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy backend requirements & install
@@ -36,6 +45,9 @@ ENV HOST=0.0.0.0
 ENV BASE_DATA_DIR=/app/data
 ENV STORAGE_DIR=/app/data/storage
 ENV CACHE_DIR=/app/data/cache
+ENV TEMP_DIR=/app/data/temp
+ENV LINUX_REPO_DIR=/app/data/linux
+ENV GPG_KEYS_DIR=/app/data/gpg_keys
 ENV DATABASE_URL=sqlite+aiosqlite:////app/data/zero9repo.db
 
 EXPOSE 8000

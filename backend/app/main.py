@@ -15,8 +15,10 @@ from app.models.repository import Repository, RepoFormat, RepoType
 from app.api import (
     api_router,
     dispatcher_router,
-    docker_router
+    docker_router,
+    linux_serve_router,
 )
+from app.services.linux.manager import linux_repo_service
 
 # Configure logging
 logging.basicConfig(
@@ -167,6 +169,7 @@ async def init_db_and_seed():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db_and_seed()
+    await linux_repo_service.resume_pending()
     yield
     await engine.dispose()
 
@@ -190,6 +193,7 @@ app.add_middleware(
 app.include_router(api_router, prefix=settings.API_V1_STR)
 app.include_router(docker_router)
 app.include_router(dispatcher_router)
+app.include_router(linux_serve_router)
 
 # Mount frontend static distribution if available
 # Built frontend lives in backend/app/ui (output of `npm run build` in frontend/),
@@ -201,7 +205,7 @@ if frontend_dist.exists() and (frontend_dist / "index.html").exists():
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        if full_path.startswith("api") or full_path.startswith("v2") or full_path.startswith("repository"):
+        if full_path.startswith("api") or full_path.startswith("v2") or full_path.startswith("repository") or full_path.startswith("repo/"):
             return FileResponse(frontend_dist / "index.html")
         file_candidate = frontend_dist / full_path
         if file_candidate.exists() and file_candidate.is_file():

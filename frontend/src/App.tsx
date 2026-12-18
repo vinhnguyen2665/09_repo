@@ -6,6 +6,7 @@ import { OverviewDashboard } from './components/dashboard/OverviewDashboard';
 import { StorageExplorer } from './components/explorer/StorageExplorer';
 import { RepositoryManager } from './components/repos/RepositoryManager';
 import { UserManager } from './components/users/UserManager';
+import { LinuxRepoManager } from './components/linux/LinuxRepoManager';
 import { SnippetModal } from './components/snippets/SnippetModal';
 import { ApiTokenModal } from './components/users/ApiTokenModal';
 import { LoginModal } from './components/auth/LoginModal';
@@ -38,6 +39,8 @@ export const App: React.FC = () => {
             onOpenSnippetWithRepo={handleOpenSnippetWithRepo}
           />
         );
+      case 'linux':
+        return <LinuxRepoManager />;
       case 'snippets':
         return (
           <div className="space-y-4">

@@ -15,7 +15,14 @@ services:
       - ADMIN_USERNAME=admin
       - ADMIN_PASSWORD=admin123
       - ADMIN_EMAIL=admin@zero9repo.io
+      # Public URL used in generated apt/dnf snippets when behind a proxy
+      - PUBLIC_URL=http://localhost:8000
+      # Encrypts stored GPG private keys (defaults to SECRET_KEY). Back it up!
+      # - GPG_ENCRYPTION_KEY=change-me-too
+      - LINUX_MAX_UPLOAD_MB=2048
     volumes:
+      # Holds the database, artifacts, Linux repo trees (/app/data/linux)
+      # and exported GPG public keys (/app/data/gpg_keys)
       - zero9repo_data:/app/data
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/api/stats/health" ]
