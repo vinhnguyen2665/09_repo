@@ -122,10 +122,11 @@ def test_validators_reject_traversal_and_injection():
     for bad in ["../main", "/main", "main/", "a//b", "main`id`"]:
         with pytest.raises(v.ValidationError):
             v.validate_component(bad)
-    for bad in ["../../evil.deb", "evil.sh", "/abs/x.deb", "x.deb; rm -rf /", ".hidden.deb", "a\\b.deb"]:
+    for bad in ["../../evil.deb", "evil.sh", "/abs/x.deb", "x.deb; rm -rf /", ".hidden.deb", "a\\b.deb", "a\nb.deb", ""]:
         with pytest.raises(v.ValidationError):
             v.validate_upload_filename(bad)
-    assert v.validate_upload_filename("hello_1.0-1_amd64.deb")
+    for ok in ["hello_1.0-1_amd64.deb", "ExpanDrive v2026.12.11.deb", "Tool (x64) ñ.RPM", "a;b.deb"]:
+        assert v.validate_upload_filename(ok) == ok
 
     root = Path(tempfile.mkdtemp())
     try:
@@ -295,7 +296,7 @@ async def test_apt_repository_end_to_end(tmp_path):
         assert up.json()["package"]["rel_path"] == "pool/main/h/hello-z9r/hello-z9r_1.0.0-1_amd64.deb"
 
         # Duplicate is rejected, overwrite allowed
-        dup = await client.post(f"/api/linux/repos/{slug}/packages", headers=headers, files={"file": ("a.deb", deb)})
+        dup = await client.post(f"/api/linux/repos/{slug}/packages", headers=headers, files={"file": ("Hello Z9R v1.0.0.deb", deb)})
         assert dup.status_code == 409
         ow = await client.post(f"/api/linux/repos/{slug}/packages?wait=true", headers=headers,
                                files={"file": ("a.deb", deb)}, data={"overwrite": "true"})

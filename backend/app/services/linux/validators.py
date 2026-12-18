@@ -16,7 +16,6 @@ COMPONENT_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,63}$")
 APT_ARCH_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 RPM_ARCH_RE = re.compile(r"^[A-Za-z0-9_]{1,32}$")
 EL_VERSION_RE = re.compile(r"^[0-9]{1,3}(?:\.[0-9]{1,3})?$")
-UPLOAD_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+~%-]{0,250}\.(deb|rpm)$")
 
 # Package fields (taken from inside the uploaded package) that become path parts
 DEB_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9+.-]{0,254}$")
@@ -74,10 +73,21 @@ def validate_el_version(value: str) -> str:
 
 
 def validate_upload_filename(value: str) -> str:
-    """Accept only a plain basename with a known package extension."""
-    if not value or value != os.path.basename(value) or "/" in value or "\\" in value:
+    """
+    Accept any plain basename ending in .deb / .rpm (spaces, unicode, brackets
+    are fine: e.g. "ExpanDrive v2026.12.11.deb"). The client filename is only
+    used to check the extension; packages are stored under a canonical name
+    built from their validated metadata, never under this name.
+    """
+    if not value or len(value) > 255:
         raise ValidationError(f"Invalid upload filename: {value!r}")
-    return _check(value, UPLOAD_FILENAME_RE, "upload filename (.deb or .rpm)")
+    if "/" in value or "\\" in value or value in (".", "..") or value.startswith("."):
+        raise ValidationError(f"Invalid upload filename: {value!r}")
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValidationError(f"Invalid upload filename: {value!r}")
+    if not value.lower().endswith((".deb", ".rpm")):
+        raise ValidationError(f"Invalid upload filename (.deb or .rpm): {value!r}")
+    return value
 
 
 def validate_list(values: Iterable[str], validator, what: str) -> List[str]:

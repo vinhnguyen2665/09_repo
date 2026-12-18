@@ -375,7 +375,7 @@ async def upload_linux_package(
         filename = v.validate_upload_filename(file.filename or "")
     except v.ValidationError as exc:
         raise _bad(exc)
-    if not filename.endswith(f".{ext}"):
+    if not filename.lower().endswith(f".{ext}"):
         raise HTTPException(status_code=400, detail=f"{repo.repo_type.value.upper()} repositories accept .{ext} files only")
 
     # Stream to a temp file (outside the published tree) with a size limit
